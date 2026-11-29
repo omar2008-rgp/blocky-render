@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: unpack
-        run: base64 -d pkg.b64.txt > pkg.zip && unzip -q pkg.zip && nproc && free -m | head -2
+        run: base64 -d *pkg.b64.txt > pkg.zip && unzip -q pkg.zip && nproc && free -m | head -2
       - name: render frames
         working-directory: blocky-render
         run: |
