@@ -1,0 +1,27 @@
+# Blender (Cycles, CPU) render of an engine-exported lobby frame. usage: blender -b -P render.py -- scene.glb out.png [samples] [scale_pct]
+import bpy, sys, time, math, os
+a = sys.argv[sys.argv.index('--') + 1:]
+glb, out = a[0], a[1]; samples = int(a[2]) if len(a) > 2 else 64; pct = int(a[3]) if len(a) > 3 else 100
+KP = float(os.environ.get('KP', 1)); KS = float(os.environ.get('KS', 1)); KSUN = float(os.environ.get('KSUN', 1)); EXPO = float(os.environ.get('EXPO', 0))
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=glb, import_shading='NORMALS')
+sc = bpy.context.scene
+# light units: the glTF importer converts candela->watts physically (/683); the web engine does not, so rescale
+for o in bpy.data.objects:
+    if o.type == 'LIGHT':
+        L = o.data
+        if L.type == 'SUN': L.energy = L.energy * 683 * KSUN
+        elif L.type == 'SPOT': L.energy = L.energy * 683 / (4 * math.pi) * 4 * math.pi * KS * 0.01
+        else: L.energy = L.energy * 683 * 0.01 * KP
+        L.shadow_soft_size = 0.15
+cam = next(o for o in bpy.data.objects if o.type == 'CAMERA'); sc.camera = cam
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+bg = w.node_tree.nodes['Background']; WS = float(os.environ.get('WS', 0.75)); bg.inputs[0].default_value = (0.55, 0.45, 0.36, 1); bg.inputs[1].default_value = WS
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
+sc.cycles.use_denoising = True; sc.cycles.denoiser = 'OPENIMAGEDENOISE'
+sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 3
+sc.render.resolution_x = 1920; sc.render.resolution_y = 1080; sc.render.resolution_percentage = pct
+sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = EXPO
+sc.render.image_settings.file_format = 'PNG'; sc.render.filepath = out
+t = time.time(); bpy.ops.render.render(write_still=True); dt = time.time() - t
+print('RENDER_SECONDS=%.1f samples=%d pct=%d' % (dt, samples, pct))
