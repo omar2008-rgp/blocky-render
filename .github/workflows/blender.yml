@@ -1,0 +1,33 @@
+name: blender
+on:
+  workflow_dispatch:
+    inputs:
+      samples: { description: 'Cycles samples', default: '64' }
+      pct: { description: 'resolution percent', default: '100' }
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: machine
+        run: |
+          nproc; free -m | head -2
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libxrender1 libsm6 libegl1 > /dev/null
+      - name: blender
+        run: |
+          curl -sSL -o b.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          tar xf b.tar.xz
+      - name: render
+        run: |
+          base64 -d *lobby290.glb.gz.b64.txt | gunzip > lobby290.glb
+          cp *render-py.txt render.py
+          mkdir -p out
+          T0=$(date +%s)
+          WS=0.6 KP=6 KS=6 KSUN=3 EXPO=0.5 ./blender-4.2.3-linux-x64/blender -b -P render.py -- lobby290.glb out/lobby290.png ${{ inputs.samples }} ${{ inputs.pct }} 2>&1 | grep -E "RENDER_SECONDS|Error|Traceback|Warn" || true
+          echo "WALL_SECONDS=$(( $(date +%s) - T0 ))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lobby-blender
+          path: out/lobby290.png
+          compression-level: 0
+          retention-days: 1
