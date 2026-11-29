@@ -1,0 +1,51 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      start: { description: 'first frame', default: '0' }
+      end:   { description: 'end frame (exclusive)', default: '8' }
+      size:  { description: 'frames per job', default: '94' }
+      workers: { description: 'parallel pages per job', default: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          s,e,n=int("${{ inputs.start }}"),int("${{ inputs.end }}"),int("${{ inputs.size }}")
+          inc=[{"i":i,"s":a,"e":min(a+n,e)} for i,a in enumerate(range(s,e,n))]
+          print("matrix="+json.dumps({"include":inc}))
+          PY
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: unpack
+        run: base64 -d pkg.b64.txt > pkg.zip && unzip -q pkg.zip && nproc && free -m | head -2
+      - name: render frames
+        working-directory: blocky-render
+        run: |
+          T0=$(date +%s)
+          node scripts/render.mjs frames projects/strangers-v4 --fps 30 --from ${{ matrix.s }} --to ${{ matrix.e }} --workers ${{ inputs.workers }} --out ../out
+          T1=$(date +%s)
+          N=$(( ${{ matrix.e }} - ${{ matrix.s }} ))
+          echo "RENDER_SECONDS=$((T1-T0)) FRAMES=$N"
+          echo "SEC_PER_FRAME=$(python3 -c "print(round(($T1-$T0)/$N,2))")"
+          du -sh ../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.i }}
+          path: out/*.jpg
+          retention-days: 1
+          compression-level: 0
