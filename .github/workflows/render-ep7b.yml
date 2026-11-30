@@ -1,0 +1,57 @@
+name: render-ep7b
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: unpack
+        env:
+          K: ${{ secrets.EP1_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cat $(ls *ep7bblob-p*.txt | awk -F'ep7bblob-' '{print $2" "$0}' | sort | cut -d' ' -f2) | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K | tar xz
+          ls projects
+      - name: render
+        env:
+          K: ${{ secrets.EP1_KEY }}
+        run: |
+          S=$(( ${{ matrix.chunk }} * 401 )); E=$(( S + 401 )); [ $E -gt 5343 ] && E=5343
+          [ $S -ge 5343 ] && exit 0
+          node scripts/chunk.mjs projects/strangers-ep7 $S $E out > render.log 2>&1 || { tail -5 render.log | cut -c1-200; exit 1; }
+          tail -2 render.log | cut -c1-200
+          C=chunk_$(printf %02d ${{ matrix.chunk }})
+          ffmpeg -y -loglevel error -framerate 30 -start_number $S -i out/%05d.jpg -c:v libx264 -crf 17 -preset medium -pix_fmt yuv420p $C.mp4
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -in $C.mp4 -out $C.enc
+          ls -la $C.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: chunk_*.enc
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'chunk-*', merge-multiple: true }
+      - name: assemble
+        env:
+          K: ${{ secrets.EP1_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cat $(ls *ep7bblob-p*.txt | awk -F'ep7bblob-' '{print $2" "$0}' | sort | cut -d' ' -f2) | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K | tar xz
+          for f in $(ls parts/chunk_*.enc | sort); do openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in $f -out ${f%.enc}.mp4; echo "file '$PWD/${f%.enc}.mp4'" >> list.txt; done
+          ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -i projects/strangers-ep7/audio/ep7_audio.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest THE-STRANGERS-EP07.mp4
+          ls -la THE-STRANGERS-EP07.mp4
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -in THE-STRANGERS-EP07.mp4 -out THE-STRANGERS-EP07.enc
+      - uses: actions/upload-artifact@v4
+        with: { name: EP07b-enc, path: THE-STRANGERS-EP07.enc }
