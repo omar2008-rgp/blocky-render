@@ -1,0 +1,33 @@
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: run id
+        required: true
+      art:
+        description: artifact name
+        required: true
+      file:
+        description: file stem
+        required: true
+      tag:
+        description: tag
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pub:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fetch and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          K: ${{ secrets.EP1_KEY }}
+        run: |
+          gh run download ${{ inputs.run_id }} -R ${{ github.repository }} -n ${{ inputs.art }} -D dl
+          ls -la dl
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in dl/${{ inputs.file }}.enc -out ${{ inputs.file }}.mp4
+          ls -la ${{ inputs.file }}.mp4
+          gh release create ${{ inputs.tag }} ${{ inputs.file }}.mp4 -R ${{ github.repository }} --title ${{ inputs.tag }} --notes ""
