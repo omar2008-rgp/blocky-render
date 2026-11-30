@@ -17,6 +17,7 @@ jobs:
         env:
           K: ${{ secrets.EP1_KEY }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           cat $(ls *ep1blob-p*.txt | awk -F'ep1blob-' '{print $2" "$0}' | sort | cut -d' ' -f2) | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K | tar xz
           ls projects
       - name: render
@@ -46,6 +47,7 @@ jobs:
         env:
           K: ${{ secrets.EP1_KEY }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           cat $(ls *ep1blob-p*.txt | awk -F'ep1blob-' '{print $2" "$0}' | sort | cut -d' ' -f2) | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K | tar xz
           for f in $(ls parts/chunk_*.enc | sort); do openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in $f -out ${f%.enc}.mp4; echo "file '$PWD/${f%.enc}.mp4'" >> list.txt; done
           ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -i projects/strangers-ep1/audio/ep1_audio.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest THE-STRANGERS-EP01.mp4
