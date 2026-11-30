@@ -32,7 +32,9 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -in $C.mp4 -out $C.enc
           ls -la $C.enc
       - uses: actions/upload-artifact@v4
-        with: { name: chunk-${{ matrix.chunk }}, path: chunk_*.enc }
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: chunk_*.enc
   assemble:
     needs: render
     runs-on: ubuntu-latest
